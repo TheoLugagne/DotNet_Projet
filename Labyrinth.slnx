@@ -1,4 +1,5 @@
 <Solution>
-  <Project Path="Labyrinth/Labyrinth.csproj" />
-  <Project Path="LabyrinthTest/LabyrinthTest.csproj" Id="8112e765-5264-464e-9f9e-639f2baca768" />
+  <Project Path="Labyrinth.Core/Labyrinth.Core.csproj" />
+  <Project Path="Labyrinth.Client/Labyrinth.Client.csproj" />
+  <Project Path="Labyrinth.Tests/Labyrinth.Tests.csproj" Id="8112e765-5264-464e-9f9e-639f2baca768" />
 </Solution>
