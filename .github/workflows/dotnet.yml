@@ -1,0 +1,98 @@
+name: .NET CI
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  SOLUTION: Labyrinth.slnx
+
+jobs:
+  build-test:
+    name: Build & tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore $SOLUTION
+
+      - name: Build (tous les projets)
+        run: dotnet build $SOLUTION -c Release --no-restore
+
+      - name: Tests
+        run: >
+          dotnet test $SOLUTION -c Release --no-build
+          --logger trx
+          --collect "XPlat Code Coverage"
+          --results-directory TestResults
+
+      - name: Archiver les résultats de tests
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: TestResults
+
+      - name: Publish client et serveur
+        run: |
+          dotnet publish Labyrinth.Client/Labyrinth.Client.csproj -c Release --no-build -o publish/client
+          dotnet publish Labyrinth.Server/Labyrinth.Server.csproj -c Release --no-build -o publish/server
+
+      - name: Archiver le client
+        uses: actions/upload-artifact@v7
+        with:
+          name: labyrinth-client
+          path: publish/client
+
+      - name: Archiver le serveur
+        uses: actions/upload-artifact@v7
+        with:
+          name: labyrinth-server
+          path: publish/server
+
+  release:
+    name: Release GitHub du client
+    needs: build-test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Publier le client (exécutable unique)
+        run: |
+          for rid in win-x64 linux-x64; do
+            dotnet publish Labyrinth.Client/Labyrinth.Client.csproj -c Release -r $rid \
+              --self-contained -p:PublishSingleFile=true -o release/$rid
+          done
+          (cd release/win-x64 && zip -j ../labyrinth-client-win-x64.zip Labyrinth.Client.exe)
+          tar -czf release/labyrinth-client-linux-x64.tar.gz -C release/linux-x64 Labyrinth.Client
+
+      - name: Créer la release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            release/labyrinth-client-win-x64.zip
+            release/labyrinth-client-linux-x64.tar.gz
+          generate_release_notes: true
